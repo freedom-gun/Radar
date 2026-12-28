@@ -26,6 +26,11 @@ local BG_DARK = Color3.fromRGB(12, 14, 24)
 local BG_PANEL = Color3.fromRGB(20, 24, 40)
 local TEXT_LIGHT = Color3.fromRGB(235, 245, 255)
 
+-- KONFIGURASI PREVIEW & SCAN
+local NPC_FALLBACK_ICON = "rbxassetid://0"
+local MAX_HEAD_PREVIEWS = 12
+local INCLUDE_NON_HUMANOID = false -- ubah ke true jika game pakai NPC AnimationController tanpa Humanoid
+
 local function addCorner(parent, px)
 	pcall(function()
 		local c = Instance.new("UICorner")
@@ -373,6 +378,7 @@ attachNeonSweep(restoreBtn, 9, 21)
 -- STATE & CACHE NPC
 local npcs = {}
 local rows = {}
+local previewCache = setmetatable({}, {__mode = "k"}) -- {mode = "viewport"|"face", parts = {...}, faceTexture = "..."}
 local currentIndex = 0
 local lastScan = 0
 local isDestroyed = false
@@ -385,6 +391,7 @@ local function cleanup()
 	if isDestroyed then return end
 	isDestroyed = true
 	if connHeartbeat then pcall(function() connHeartbeat:Disconnect() end) end
+	table.clear(previewCache)
 	pcall(function() screenGui:Destroy() end)
 end
 
@@ -446,18 +453,38 @@ local function getMyRoot()
 	return nil
 end
 
-local function isValidNPC(model)
-	if not model or not model:IsA("Model") then return false end
-	if Players:GetPlayerFromCharacter(model) then return false end
+local function getNPCRoot(model)
+	if not model or not model:IsA("Model") then return nil end
+	if Players:GetPlayerFromCharacter(model) then return nil end
+
 	local hum = model:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 then return false end
-	local root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
-	return root and root:IsA("BasePart") and root or nil
+	if hum then
+		if hum.Health <= 0 then return nil end
+	elseif not INCLUDE_NON_HUMANOID then
+		return nil
+	else
+		local hasAnim = model:FindFirstChildOfClass("AnimationController")
+		if not hasAnim then return nil end
+	end
+
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then return root end
+	if model.PrimaryPart and model.PrimaryPart:IsA("BasePart") then return model.PrimaryPart end
+
+	local head = model:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then return head end
+
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			return d
+		end
+	end
+	return nil
 end
 
 local function teleportToNPC(model)
 	local myRoot = getMyRoot()
-	local targetRoot = isValidNPC(model)
+	local targetRoot = getNPCRoot(model)
 	if myRoot and targetRoot then
 		pcall(function()
 			myRoot.CFrame = targetRoot.CFrame * CFrame.new(0, 0, -4)
@@ -467,6 +494,135 @@ end
 
 local function formatNPCLabel(model, dist)
 	return string.format("%s | %dm", model.Name, math.round(dist))
+end
+
+local function stripHeavyNodes(inst)
+	for _, d in ipairs(inst:GetDescendants()) do
+		if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("ParticleEmitter")
+			or d:IsA("Trail") or d:IsA("Beam") or d:IsA("Sound") or d:IsA("Fire") or d:IsA("Smoke") then
+			d:Destroy()
+		end
+	end
+end
+
+local function isFaceOrHatAccessory(acc)
+	if not acc:IsA("Accessory") then return false end
+	for _, d in ipairs(acc:GetDescendants()) do
+		if d:IsA("Attachment") then
+			local n = string.lower(d.Name)
+			if string.find(n, "face") or string.find(n, "hat") or string.find(n, "hair") then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function buildPreviewData(model)
+	local cached = previewCache[model]
+	if cached then return cached end
+
+	local entry = {mode = "fallback", parts = {}, faceTexture = ""}
+	local head = model:FindFirstChild("Head")
+
+	if head and head:IsA("BasePart") then
+		local headCFrame = head.CFrame
+		local invHead = headCFrame:Inverse()
+
+		local okHead, clonedHead = pcall(function()
+			local c = head:Clone()
+			stripHeavyNodes(c)
+			c.Anchored = true
+			c.CanCollide = false
+			c.CFrame = CFrame.new(0, 0, 0)
+			return c
+		end)
+
+		if okHead and clonedHead then
+			table.insert(entry.parts, clonedHead)
+
+			-- Ambil tekstur wajah jika ada Decal
+			for _, d in ipairs(head:GetChildren()) do
+				if d:IsA("Decal") and d.Texture ~= "" then
+					entry.faceTexture = d.Texture
+					break
+				end
+			end
+
+			-- Clone aksesori kepala/wajah/rambut yang menempel
+			for _, child in ipairs(model:GetChildren()) do
+				if isFaceOrHatAccessory(child) then
+					local handle = child:FindFirstChild("Handle")
+					if handle and handle:IsA("BasePart") then
+						pcall(function()
+							local accClone = child:Clone()
+							stripHeavyNodes(accClone)
+							local hClone = accClone:FindFirstChild("Handle")
+							if hClone and hClone:IsA("BasePart") then
+								hClone.Anchored = true
+								hClone.CanCollide = false
+								hClone.CFrame = invHead * handle.CFrame
+								table.insert(entry.parts, accClone)
+							end
+						end)
+					end
+				end
+			end
+
+			entry.mode = "viewport"
+			previewCache[model] = entry
+			return entry
+		end
+	end
+
+	previewCache[model] = entry
+	return entry
+end
+
+local function applyNPCPreview(data, model, allowViewport)
+	for _, child in ipairs(data.viewport:GetChildren()) do
+		if not child:IsA("Camera") then
+			child:Destroy()
+		end
+	end
+
+	if not allowViewport then
+		data.viewport.Visible = false
+		data.fallbackImg.Visible = true
+		data.fallbackImg.Image = NPC_FALLBACK_ICON
+		data.badge.Visible = (NPC_FALLBACK_ICON == "rbxassetid://0")
+		return
+	end
+
+	local entry = buildPreviewData(model)
+	if entry.mode == "viewport" and #entry.parts > 0 then
+		local ok = pcall(function()
+			for _, part in ipairs(entry.parts) do
+				local copy = part:Clone()
+				copy.Parent = data.viewport
+			end
+		end)
+		if ok then
+			data.viewport.Visible = true
+			if entry.faceTexture ~= "" then
+				data.fallbackImg.Visible = true
+				data.fallbackImg.ImageTransparency = 0.72
+				data.fallbackImg.Image = entry.faceTexture
+				data.badge.Visible = false
+			else
+				data.fallbackImg.Visible = false
+				data.fallbackImg.ImageTransparency = 0
+				data.badge.Visible = false
+			end
+			return
+		end
+	end
+
+	data.viewport.Visible = false
+	data.fallbackImg.Visible = true
+	data.fallbackImg.ImageTransparency = 0
+	data.fallbackImg.Image = NPC_FALLBACK_ICON
+	data.badge.Visible = (NPC_FALLBACK_ICON == "rbxassetid://0")
 end
 
 local function getOrCreateRow(index)
@@ -488,24 +644,55 @@ local function getOrCreateRow(index)
 	addCorner(row, 8)
 	addStroke(row, CYAN, 0.8, 0.65)
 
+	local thumbHolder = Instance.new("Frame")
+	thumbHolder.Size = UDim2.new(0, 28, 0, 28)
+	thumbHolder.Position = UDim2.new(0, 3, 0.5, -14)
+	thumbHolder.BackgroundColor3 = Color3.fromRGB(28, 34, 54)
+	thumbHolder.BackgroundTransparency = 0.2
+	thumbHolder.BorderSizePixel = 0
+	thumbHolder.ClipsDescendants = true
+	thumbHolder.ZIndex = 12
+	thumbHolder.Parent = row
+	addCorner(thumbHolder, 14)
+	addStroke(thumbHolder, MAGENTA, 1, 0.4)
+
+	local viewport = Instance.new("ViewportFrame")
+	viewport.Size = UDim2.new(1, 0, 1, 0)
+	viewport.BackgroundTransparency = 1
+	viewport.Ambient = Color3.fromRGB(240, 245, 255)
+	viewport.LightColor = Color3.fromRGB(255, 255, 255)
+	viewport.LightDirection = Vector3.new(0, 0, -1)
+	viewport.Visible = false
+	viewport.ZIndex = 12
+	viewport.Parent = thumbHolder
+
+	local cam = Instance.new("Camera")
+	cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.12, 2.55), Vector3.new(0, 0.05, 0))
+	cam.Parent = viewport
+	viewport.CurrentCamera = cam
+
+	local fallbackImg = Instance.new("ImageLabel")
+	fallbackImg.Size = UDim2.new(1, 0, 1, 0)
+	fallbackImg.BackgroundTransparency = 1
+	fallbackImg.Image = NPC_FALLBACK_ICON
+	fallbackImg.Visible = true
+	fallbackImg.ZIndex = 13
+	fallbackImg.Parent = thumbHolder
+
 	local badge = Instance.new("TextLabel")
-	badge.Size = UDim2.new(0, 34, 0, 24)
-	badge.Position = UDim2.new(0, 4, 0.5, -12)
-	badge.BackgroundColor3 = Color3.fromRGB(42, 18, 44)
-	badge.BackgroundTransparency = 0.2
-	badge.BorderSizePixel = 0
+	badge.Size = UDim2.new(1, 0, 1, 0)
+	badge.BackgroundTransparency = 1
 	badge.Text = "NPC"
 	badge.TextColor3 = MAGENTA
-	badge.TextSize = 9
+	badge.TextSize = 8
 	badge.Font = Enum.Font.GothamBlack
-	badge.ZIndex = 12
-	badge.Parent = row
-	addCorner(badge, 6)
+	badge.ZIndex = 14
+	badge.Parent = thumbHolder
 
 	local btn = Instance.new("TextButton")
 	btn.Name = "NPCBtn"
-	btn.Size = UDim2.new(1, -46, 1, -4)
-	btn.Position = UDim2.new(0, 42, 0, 2)
+	btn.Size = UDim2.new(1, -40, 1, -4)
+	btn.Position = UDim2.new(0, 36, 0, 2)
 	btn.BackgroundColor3 = Color3.fromRGB(16, 24, 42)
 	btn.BackgroundTransparency = 0.45
 	btn.BorderSizePixel = 0
@@ -524,8 +711,12 @@ local function getOrCreateRow(index)
 
 	data = {
 		row = row,
+		viewport = viewport,
+		fallbackImg = fallbackImg,
+		badge = badge,
 		button = btn,
 		model = nil,
+		previewEnabled = nil,
 		displayDist = 0,
 		targetDist = 0,
 		hasDist = false,
@@ -541,27 +732,56 @@ local function getOrCreateRow(index)
 	return data
 end
 
+local function collectCandidateContainers()
+	local containers = {}
+	local folderNames = {"NPCs", "NPC", "Enemies", "Enemy", "Mobs", "Mob", "Monsters", "Bosses"}
+	for _, name in ipairs(folderNames) do
+		local found = workspace:FindFirstChild(name)
+		if found then
+			table.insert(containers, found)
+		end
+	end
+	if #containers == 0 then
+		table.insert(containers, workspace)
+	end
+	return containers
+end
+
 local function updateNPCs()
 	npcs = {}
 	local myRoot = getMyRoot()
 	if not myRoot then return end
 	local myPos = myRoot.Position
 	local maxDist = getActiveMaxDistance()
+	local seen = {}
 
-	for _, desc in ipairs(workspace:GetDescendants()) do
-		if desc:IsA("Model") then
-			local root = isValidNPC(desc)
-			if root then
-				local dist = (root.Position - myPos).Magnitude
-				if dist <= maxDist then
-					table.insert(npcs, {
-						model = desc,
-						root = root,
-						distance = dist,
-					})
+	local containers = collectCandidateContainers()
+	local function scanContainer(container)
+		for _, desc in ipairs(container:GetDescendants()) do
+			if desc:IsA("Model") and not seen[desc] then
+				local root = getNPCRoot(desc)
+				if root then
+					local dist = (root.Position - myPos).Magnitude
+					if dist <= maxDist then
+						seen[desc] = true
+						table.insert(npcs, {
+							model = desc,
+							root = root,
+							distance = dist,
+						})
+					end
 				end
 			end
 		end
+	end
+
+	for _, c in ipairs(containers) do
+		scanContainer(c)
+	end
+
+	-- Fallback ke workspace jika folder khusus tidak mengembalikan hasil
+	if #npcs == 0 and (containers[1] ~= workspace) then
+		scanContainer(workspace)
 	end
 
 	table.sort(npcs, function(a, b)
@@ -575,7 +795,11 @@ local function populateList()
 		for _, data in ipairs(rows) do
 			data.row.Visible = false
 			data.model = nil
+			data.previewEnabled = nil
 			data.hasDist = false
+			for _, child in ipairs(data.viewport:GetChildren()) do
+				if not child:IsA("Camera") then child:Destroy() end
+			end
 		end
 		if not noNPC then
 			noNPC = Instance.new("TextLabel")
@@ -597,7 +821,9 @@ local function populateList()
 
 		for i, item in ipairs(npcs) do
 			local data = getOrCreateRow(i)
-			local changed = (data.model ~= item.model)
+			local allowViewport = (i <= MAX_HEAD_PREVIEWS)
+			local changed = (data.model ~= item.model) or (data.previewEnabled ~= allowViewport)
+
 			data.model = item.model
 			data.targetDist = item.distance
 			if not data.hasDist or changed then
@@ -605,12 +831,22 @@ local function populateList()
 				data.hasDist = true
 			end
 			data.button.Text = formatNPCLabel(item.model, data.displayDist)
+
+			if changed then
+				data.previewEnabled = allowViewport
+				applyNPCPreview(data, item.model, allowViewport)
+			end
 		end
 
 		for i = #npcs + 1, #rows do
-			rows[i].row.Visible = false
-			rows[i].model = nil
-			rows[i].hasDist = false
+			local data = rows[i]
+			data.row.Visible = false
+			data.model = nil
+			data.previewEnabled = nil
+			data.hasDist = false
+			for _, child in ipairs(data.viewport:GetChildren()) do
+				if not child:IsA("Camera") then child:Destroy() end
+			end
 		end
 	end
 
@@ -627,7 +863,7 @@ local function updateSmoothDistances(dt)
 
 	for _, data in ipairs(rows) do
 		if data.row.Visible and data.model then
-			local root = isValidNPC(data.model)
+			local root = getNPCRoot(data.model)
 			if root then
 				local realDist = (root.Position - myPos).Magnitude
 				if realDist <= maxDist then
@@ -742,7 +978,7 @@ nextBtn.MouseButton1Click:Connect(function()
 
 	local valid = {}
 	for _, item in ipairs(npcs) do
-		local root = isValidNPC(item.model)
+		local root = getNPCRoot(item.model)
 		if root and (root.Position - myRoot.Position).Magnitude <= maxDist then
 			table.insert(valid, item.model)
 		end
