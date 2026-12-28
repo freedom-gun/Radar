@@ -1,412 +1,940 @@
 local Players = game:GetService("Players")
-local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
-local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
--- MAIN GUI
+local player = Players.LocalPlayer
+if not player then return end
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- CLEANUP OLD GUI
+local oldGui = playerGui:FindFirstChild("HamimSfy")
+if oldGui then
+	pcall(function() oldGui:Destroy() end)
+end
+
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "HamimSfy"
-screenGui.Parent = playerGui
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = playerGui
+
+-- CYBERPUNK PALETTE
+local CYAN = Color3.fromRGB(0, 240, 255)
+local MAGENTA = Color3.fromRGB(255, 42, 133)
+local BG_DARK = Color3.fromRGB(12, 14, 24)
+local BG_PANEL = Color3.fromRGB(20, 24, 40)
+local TEXT_LIGHT = Color3.fromRGB(235, 245, 255)
+
+local function addCorner(parent, px)
+	pcall(function()
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, px)
+		c.Parent = parent
+	end)
+end
+
+local function addStroke(parent, color, thickness, transparency)
+	local strokeRef
+	pcall(function()
+		local s = Instance.new("UIStroke")
+		s.Color = color
+		s.Thickness = thickness or 1.2
+		s.Transparency = transparency or 0.25
+		s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		s.Parent = parent
+		strokeRef = s
+	end)
+	return strokeRef
+end
+
+local function setDraggable(guiObj)
+	pcall(function()
+		guiObj.Active = true
+		guiObj.Draggable = true
+	end)
+end
+
+-- NEON SWEEP BORDER (kiri -> kanan, tidak memblokir klik)
+local function attachNeonSweep(frame, cornerRadius, baseZIndex)
+	local sweepHolder = Instance.new("Frame")
+	sweepHolder.Name = "NeonSweep"
+	sweepHolder.Size = UDim2.new(1, 0, 1, 0)
+	sweepHolder.Position = UDim2.new(0, 0, 0, 0)
+	sweepHolder.BackgroundTransparency = 1
+	sweepHolder.BorderSizePixel = 0
+	sweepHolder.Active = false
+	pcall(function() sweepHolder.InputTransparent = true end)
+	sweepHolder.ZIndex = baseZIndex or 2
+	sweepHolder.Parent = frame
+	addCorner(sweepHolder, cornerRadius or 14)
+
+	local stroke = addStroke(sweepHolder, Color3.new(1, 1, 1), 2, 0.08)
+	if not stroke then return stroke end
+
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new{
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 26, 44)),
+		ColorSequenceKeypoint.new(0.35, CYAN),
+		ColorSequenceKeypoint.new(0.55, TEXT_LIGHT),
+		ColorSequenceKeypoint.new(0.75, MAGENTA),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 26, 44)),
+	}
+	grad.Transparency = NumberSequence.new{
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(0.45, 0.05),
+		NumberSequenceKeypoint.new(0.55, 0),
+		NumberSequenceKeypoint.new(1, 0.85),
+	}
+	grad.Offset = Vector2.new(-1, 0)
+	grad.Parent = stroke
+
+	local tween = TweenService:Create(
+		grad,
+		TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{Offset = Vector2.new(1, 0)}
+	)
+	tween:Play()
+	return stroke
+end
+
+-- MAIN FRAME
+local MAIN_SIZE = UDim2.new(0, 326, 0, 336)
 
 local enemyFrame = Instance.new("Frame")
-enemyFrame.Size = UDim2.new(0, 260, 0, 300)
-enemyFrame.Position = UDim2.new(0.5, -130, 0, 20)
-enemyFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 40)
-enemyFrame.BackgroundTransparency = 0.6
+enemyFrame.Size = MAIN_SIZE
+enemyFrame.Position = UDim2.new(0.5, -163, 0, 34)
+enemyFrame.BackgroundColor3 = BG_DARK
+enemyFrame.BackgroundTransparency = 0.12
 enemyFrame.BorderSizePixel = 0
-enemyFrame.Active = true
-enemyFrame.Draggable = true
+enemyFrame.ClipsDescendants = true
+enemyFrame.ZIndex = 1
+enemyFrame.Visible = false
 enemyFrame.Parent = screenGui
+setDraggable(enemyFrame)
+addCorner(enemyFrame, 14)
+local mainSweepStroke = attachNeonSweep(enemyFrame, 14, 2)
 
-local frameCorner = Instance.new("UICorner")
-frameCorner.CornerRadius = UDim.new(0, 16)
-frameCorner.Parent = enemyFrame
+pcall(function()
+	local mainGrad = Instance.new("UIGradient")
+	mainGrad.Color = ColorSequence.new{
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 22, 38)),
+		ColorSequenceKeypoint.new(0.6, Color3.fromRGB(12, 14, 24)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(28, 12, 32)),
+	}
+	mainGrad.Rotation = 135
+	mainGrad.Parent = enemyFrame
+end)
 
 -- HEADER
-local header = Instance.new("TextLabel")
-header.Size = UDim2.new(1, 0, 0, 35)
-header.Text = ""
-header.TextColor3 = Color3.fromRGB(255, 255, 255)
-header.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
-header.BackgroundTransparency = 0.4
-header.TextSize = 14
-header.Font = Enum.Font.GothamBold
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, -12, 0, 40)
+header.Position = UDim2.new(0, 6, 0, 6)
+header.BackgroundColor3 = BG_PANEL
+header.BackgroundTransparency = 0.25
+header.BorderSizePixel = 0
+header.ZIndex = 10
 header.Parent = enemyFrame
+addCorner(header, 10)
+addStroke(header, MAGENTA, 1, 0.5)
 
-local headerCorner = Instance.new("UICorner")
-headerCorner.CornerRadius = UDim.new(0, 16)
-headerCorner.Parent = header
+local accentBar = Instance.new("Frame")
+accentBar.Size = UDim2.new(0, 4, 0.65, 0)
+accentBar.Position = UDim2.new(0, 8, 0.175, 0)
+accentBar.BackgroundColor3 = CYAN
+accentBar.BorderSizePixel = 0
+accentBar.ZIndex = 11
+accentBar.Parent = header
+addCorner(accentBar, 2)
 
--- RANGE BUTTON
-local MAX_DISTANCE = 200
-local rangeOptions = {100, 200, 300, 400, 500}
+-- KLIK NAMA HAMIMSFY = MINIMIZE
+local brandBtn = Instance.new("TextButton")
+brandBtn.Size = UDim2.new(0, 82, 1, -8)
+brandBtn.Position = UDim2.new(0, 16, 0, 4)
+brandBtn.BackgroundColor3 = Color3.fromRGB(14, 24, 42)
+brandBtn.BackgroundTransparency = 0.35
+brandBtn.BorderSizePixel = 0
+brandBtn.Text = "HAMIMSFY"
+brandBtn.TextColor3 = TEXT_LIGHT
+brandBtn.TextSize = 10
+brandBtn.Font = Enum.Font.GothamBlack
+brandBtn.ZIndex = 12
+brandBtn.Parent = header
+addCorner(brandBtn, 6)
+addStroke(brandBtn, CYAN, 0.8, 0.55)
+
+-- RANGE STATE (TERPISAH DARI CUSTOM)
+local rangeOptions = {100, 200, 300, 400, 500, 600, 700, 800, 900, 1000}
 local currentRangeIndex = 2
+local presetRange = rangeOptions[currentRangeIndex]
 
+local customMode = false
+local customRange = 200
+
+local function getActiveMaxDistance()
+	return customMode and customRange or presetRange
+end
+
+-- RANGE BUTTON (100 - 1000, tampilkan angka + Range)
 local rangeButton = Instance.new("TextButton")
-rangeButton.Size = UDim2.new(0, 70, 0, 25)
-rangeButton.Position = UDim2.new(0, 10, 0, 5)
-rangeButton.Text = MAX_DISTANCE .. "m"
-rangeButton.TextSize = 11
+rangeButton.Size = UDim2.new(0, 62, 0, 26)
+rangeButton.Position = UDim2.new(0, 103, 0.5, -13)
+rangeButton.Text = presetRange .. "m"
+rangeButton.TextSize = 10
 rangeButton.Font = Enum.Font.GothamBold
-rangeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-rangeButton.BackgroundColor3 = Color3.fromRGB(0, 120, 200)
-rangeButton.BackgroundTransparency = 0.4
+rangeButton.TextColor3 = CYAN
+rangeButton.BackgroundColor3 = Color3.fromRGB(10, 36, 52)
+rangeButton.BackgroundTransparency = 0.15
 rangeButton.BorderSizePixel = 0
-rangeButton.Parent = enemyFrame
+rangeButton.ZIndex = 12
+rangeButton.Parent = header
+addCorner(rangeButton, 7)
+addStroke(rangeButton, CYAN, 1, 0.35)
 
-local rangeCorner = Instance.new("UICorner")
-rangeCorner.CornerRadius = UDim.new(0, 8)
-rangeCorner.Parent = rangeButton
+-- CUSTOM BUTTON (10 - 10000 STEP 10, TERPISAH)
+local customButton = Instance.new("TextButton")
+customButton.Size = UDim2.new(0, 56, 0, 26)
+customButton.Position = UDim2.new(0, 170, 0.5, -13)
+customButton.Text = "Custom"
+customButton.TextSize = 10
+customButton.Font = Enum.Font.GothamBold
+customButton.TextColor3 = Color3.fromRGB(140, 255, 220)
+customButton.BackgroundColor3 = Color3.fromRGB(12, 42, 44)
+customButton.BackgroundTransparency = 0.15
+customButton.BorderSizePixel = 0
+customButton.ZIndex = 12
+customButton.Parent = header
+addCorner(customButton, 7)
+addStroke(customButton, CYAN, 1, 0.35)
 
-rangeButton.MouseButton1Click:Connect(function()
-    currentRangeIndex = currentRangeIndex + 1
-    if currentRangeIndex > #rangeOptions then
-        currentRangeIndex = 1
-    end
-    MAX_DISTANCE = rangeOptions[currentRangeIndex]
-    rangeButton.Text = MAX_DISTANCE .. "m"
-    updatePlayers()
-    populateList()
-end)
-
--- NPC BUTTON (FIX)
+-- NPC BUTTON
 local npcButton = Instance.new("TextButton")
-npcButton.Size = UDim2.new(0, 70, 0, 25)
-npcButton.Position = UDim2.new(0, 85, 0, 5)
-npcButton.Text = " Npc "
-npcButton.TextSize = 11
+npcButton.Size = UDim2.new(0, 38, 0, 26)
+npcButton.Position = UDim2.new(1, -74, 0.5, -13)
+npcButton.Text = "NPC"
+npcButton.TextSize = 9
 npcButton.Font = Enum.Font.GothamBold
-npcButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-npcButton.BackgroundColor3 = Color3.fromRGB(200, 100, 0)
-npcButton.BackgroundTransparency = 0.4
+npcButton.TextColor3 = Color3.fromRGB(255, 195, 90)
+npcButton.BackgroundColor3 = Color3.fromRGB(46, 24, 14)
+npcButton.BackgroundTransparency = 0.15
 npcButton.BorderSizePixel = 0
-npcButton.Parent = enemyFrame
-
-local npcCorner = Instance.new("UICorner")
-npcCorner.CornerRadius = UDim.new(0, 8)
-npcCorner.Parent = npcButton
-
-npcButton.MouseButton1Click:Connect(function()
-    screenGui:Destroy()
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/freedom-gun/Radar/main/script.lua"))()
-end)
+npcButton.ZIndex = 12
+npcButton.Parent = header
+addCorner(npcButton, 7)
+addStroke(npcButton, Color3.fromRGB(255, 150, 40), 1, 0.35)
 
 -- CLOSE BUTTON
 local closeButton = Instance.new("TextButton")
-closeButton.Size = UDim2.new(0, 30, 0, 25)
-closeButton.Position = UDim2.new(1, -40, 0, 5)
-closeButton.Text = "❌"
-closeButton.Font = Enum.Font.GothamBold
-closeButton.TextSize = 13
-closeButton.TextColor3 = Color3.fromRGB(255, 100, 100)
-closeButton.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
-closeButton.BackgroundTransparency = 0.4
+closeButton.Size = UDim2.new(0, 26, 0, 26)
+closeButton.Position = UDim2.new(1, -30, 0.5, -13)
+closeButton.Text = "X"
+closeButton.Font = Enum.Font.GothamBlack
+closeButton.TextSize = 11
+closeButton.TextColor3 = MAGENTA
+closeButton.BackgroundColor3 = Color3.fromRGB(42, 12, 26)
+closeButton.BackgroundTransparency = 0.15
 closeButton.BorderSizePixel = 0
-closeButton.Parent = enemyFrame
+closeButton.ZIndex = 12
+closeButton.Parent = header
+addCorner(closeButton, 7)
+addStroke(closeButton, MAGENTA, 1, 0.35)
 
-local closeCorner = Instance.new("UICorner")
-closeCorner.CornerRadius = UDim.new(0, 8)
-closeCorner.Parent = closeButton
+-- CUSTOM RANGE PANEL (10 - 10000, TERPISAH DARI PRESET)
+local customPanel = Instance.new("Frame")
+customPanel.Size = UDim2.new(1, -16, 0, 42)
+customPanel.Position = UDim2.new(0, 8, 0, 50)
+customPanel.BackgroundColor3 = BG_PANEL
+customPanel.BackgroundTransparency = 0.12
+customPanel.BorderSizePixel = 0
+customPanel.ZIndex = 10
+customPanel.Visible = false
+customPanel.Parent = enemyFrame
+addCorner(customPanel, 8)
+addStroke(customPanel, MAGENTA, 1, 0.3)
 
-closeButton.MouseButton1Click:Connect(function()
-    screenGui:Destroy()
-end)
+local minusRangeBtn = Instance.new("TextButton")
+minusRangeBtn.Size = UDim2.new(0, 38, 0, 28)
+minusRangeBtn.Position = UDim2.new(0, 8, 0.5, -14)
+minusRangeBtn.Text = "-10"
+minusRangeBtn.TextSize = 10
+minusRangeBtn.Font = Enum.Font.GothamBold
+minusRangeBtn.TextColor3 = TEXT_LIGHT
+minusRangeBtn.BackgroundColor3 = Color3.fromRGB(24, 28, 48)
+minusRangeBtn.BorderSizePixel = 0
+minusRangeBtn.ZIndex = 11
+minusRangeBtn.Parent = customPanel
+addCorner(minusRangeBtn, 6)
+addStroke(minusRangeBtn, CYAN, 0.9, 0.4)
 
--- SCROLLFRAME (SIMPLE & STABLE)
+local rangeBox = Instance.new("TextBox")
+rangeBox.Size = UDim2.new(0, 86, 0, 28)
+rangeBox.Position = UDim2.new(0, 52, 0.5, -14)
+rangeBox.Text = tostring(customRange)
+rangeBox.ClearTextOnFocus = false
+rangeBox.TextSize = 11
+rangeBox.Font = Enum.Font.Code
+rangeBox.TextColor3 = CYAN
+rangeBox.BackgroundColor3 = Color3.fromRGB(10, 16, 28)
+rangeBox.BorderSizePixel = 0
+rangeBox.ZIndex = 11
+rangeBox.Parent = customPanel
+addCorner(rangeBox, 6)
+addStroke(rangeBox, CYAN, 0.9, 0.35)
+
+local plusRangeBtn = Instance.new("TextButton")
+plusRangeBtn.Size = UDim2.new(0, 38, 0, 28)
+plusRangeBtn.Position = UDim2.new(0, 144, 0.5, -14)
+plusRangeBtn.Text = "+10"
+plusRangeBtn.TextSize = 10
+plusRangeBtn.Font = Enum.Font.GothamBold
+plusRangeBtn.TextColor3 = TEXT_LIGHT
+plusRangeBtn.BackgroundColor3 = Color3.fromRGB(24, 28, 48)
+plusRangeBtn.BorderSizePixel = 0
+plusRangeBtn.ZIndex = 11
+plusRangeBtn.Parent = customPanel
+addCorner(plusRangeBtn, 6)
+addStroke(plusRangeBtn, CYAN, 0.9, 0.4)
+
+local customHint = Instance.new("TextLabel")
+customHint.Size = UDim2.new(1, -192, 1, 0)
+customHint.Position = UDim2.new(0, 186, 0, 0)
+customHint.BackgroundTransparency = 1
+customHint.Text = "10-10000m"
+customHint.TextColor3 = MAGENTA
+customHint.TextSize = 10
+customHint.Font = Enum.Font.Code
+customHint.TextXAlignment = Enum.TextXAlignment.Right
+customHint.ZIndex = 11
+customHint.Parent = customPanel
+
+-- SCROLLFRAME
 local scrollFrame = Instance.new("ScrollingFrame")
-scrollFrame.Size = UDim2.new(1, -20, 1, -55)
-scrollFrame.Position = UDim2.new(0, 10, 0, 42)
-scrollFrame.BackgroundTransparency = 1
+scrollFrame.Size = UDim2.new(1, -16, 1, -60)
+scrollFrame.Position = UDim2.new(0, 8, 0, 52)
+scrollFrame.BackgroundColor3 = Color3.fromRGB(8, 10, 18)
+scrollFrame.BackgroundTransparency = 0.45
 scrollFrame.BorderSizePixel = 0
 scrollFrame.ScrollBarThickness = 4
-scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(150, 150, 200)
+scrollFrame.ScrollBarImageColor3 = CYAN
+scrollFrame.ZIndex = 10
 scrollFrame.Parent = enemyFrame
+addCorner(scrollFrame, 10)
+addStroke(scrollFrame, CYAN, 0.8, 0.7)
 
 local listLayout = Instance.new("UIListLayout")
-listLayout.Padding = UDim.new(0, 2)
+listLayout.Padding = UDim.new(0, 4)
 listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 listLayout.Parent = scrollFrame
 
+local listPad = Instance.new("UIPadding")
+listPad.PaddingTop = UDim.new(0, 6)
+listPad.PaddingBottom = UDim.new(0, 6)
+listPad.PaddingLeft = UDim.new(0, 6)
+listPad.PaddingRight = UDim.new(0, 6)
+listPad.Parent = scrollFrame
+
+-- OVERLAY KORSLET / MATI LAMPU (DI SEKITAR UI SAJA)
+local blackoutOverlay = Instance.new("Frame")
+blackoutOverlay.Size = UDim2.new(1, 0, 1, 0)
+blackoutOverlay.Position = UDim2.new(0, 0, 0, 0)
+blackoutOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+blackoutOverlay.BackgroundTransparency = 1
+blackoutOverlay.BorderSizePixel = 0
+blackoutOverlay.ZIndex = 50
+blackoutOverlay.Visible = false
+blackoutOverlay.Active = false
+pcall(function() blackoutOverlay.InputTransparent = true end)
+blackoutOverlay.Parent = enemyFrame
+addCorner(blackoutOverlay, 14)
+
+-- NEXT BUTTON (dideklarasikan sebelum restoreBtn agar posisi snap ke atas NEXT >>)
+local nextBtn = Instance.new("TextButton")
+nextBtn.Size = UDim2.new(0, 96, 0, 32)
+nextBtn.Position = UDim2.new(1, -118, 0, 62)
+nextBtn.Text = "NEXT >>"
+nextBtn.TextSize = 11
+nextBtn.BackgroundColor3 = Color3.fromRGB(34, 12, 34)
+nextBtn.BackgroundTransparency = 0.12
+nextBtn.TextColor3 = MAGENTA
+nextBtn.Font = Enum.Font.GothamBlack
+nextBtn.Visible = false
+nextBtn.Parent = screenGui
+setDraggable(nextBtn)
+addCorner(nextBtn, 8)
+attachNeonSweep(nextBtn, 8, 2)
+
+-- TOMBOL BALIK KE UI (MUNCUL SAAT MINIMIZE, OTOMATIS DI ATAS NEXT >>, TETAP DRAGGABLE)
+local restoreBtn = Instance.new("TextButton")
+restoreBtn.Size = UDim2.new(0, 118, 0, 30)
+restoreBtn.Position = UDim2.new(
+	nextBtn.Position.X.Scale,
+	nextBtn.Position.X.Offset - 11,
+	nextBtn.Position.Y.Scale,
+	nextBtn.Position.Y.Offset - 36
+)
+restoreBtn.Text = "HAMIMSFY  ▲"
+restoreBtn.TextSize = 10
+restoreBtn.Font = Enum.Font.GothamBlack
+restoreBtn.TextColor3 = CYAN
+restoreBtn.BackgroundColor3 = BG_DARK
+restoreBtn.BackgroundTransparency = 0.1
+restoreBtn.BorderSizePixel = 0
+restoreBtn.ZIndex = 20
+restoreBtn.Visible = false
+restoreBtn.Parent = screenGui
+setDraggable(restoreBtn)
+addCorner(restoreBtn, 9)
+attachNeonSweep(restoreBtn, 9, 21)
+
 -- CACHE PLAYER LIST
 local playerList = Players:GetPlayers()
-Players.PlayerAdded:Connect(function(plr)
-    table.insert(playerList, plr)
+local connAdded = Players.PlayerAdded:Connect(function(plr)
+	table.insert(playerList, plr)
 end)
-Players.PlayerRemoving:Connect(function(plr)
-    for i, p in ipairs(playerList) do
-        if p == plr then
-            table.remove(playerList, i)
-            break
-        end
-    end
+local connRemoving = Players.PlayerRemoving:Connect(function(plr)
+	for i, p in ipairs(playerList) do
+		if p == plr then
+			table.remove(playerList, i)
+			break
+		end
+	end
 end)
 
--- VARIABLES
+-- STATE & CACHE
 local players = {}
-local playerButtonsPool = {}
-local playerButtons = {}
-local currentIndex = 1
-local lastUpdate = 0
+local rows = {}
+local thumbnailCache = {}
+local currentIndex = 0
 local lastPlayerUpdate = 0
+local isDestroyed = false
+local isClosing = false
+local isMinimized = false
+local isCustomOpen = false
+local connHeartbeat
 
--- FUNCTIONS
-local function isTargetPlayer(plr)
-    if plr == player then return false end
-    if not plr.Character then return false end
-    local humanoid = plr.Character:FindFirstChild("Humanoid")
-    local rootPart = plr.Character:FindFirstChild("HumanoidRootPart")
-    return humanoid and rootPart and humanoid.Health > 0
+local function cleanup()
+	if isDestroyed then return end
+	isDestroyed = true
+	if connHeartbeat then pcall(function() connHeartbeat:Disconnect() end) end
+	if connAdded then pcall(function() connAdded:Disconnect() end) end
+	if connRemoving then pcall(function() connRemoving:Disconnect() end) end
+	pcall(function() screenGui:Destroy() end)
+end
+
+local function playShortCircuitExit(afterDone)
+	if isClosing or isDestroyed then return end
+	isClosing = true
+	restoreBtn.Visible = false
+	enemyFrame.Visible = true
+	enemyFrame.Size = MAIN_SIZE
+
+	task.spawn(function()
+		blackoutOverlay.Visible = true
+		local flickerSequence = {
+			{0.55, Color3.fromRGB(255, 42, 133), 0.04},
+			{0.92, Color3.fromRGB(0, 0, 0), 0.05},
+			{0.35, Color3.fromRGB(0, 240, 255), 0.03},
+			{0.88, Color3.fromRGB(0, 0, 0), 0.06},
+			{0.25, Color3.fromRGB(255, 255, 255), 0.03},
+			{0.96, Color3.fromRGB(0, 0, 0), 0.05},
+		}
+
+		for _, step in ipairs(flickerSequence) do
+			if isDestroyed then return end
+			blackoutOverlay.BackgroundColor3 = step[2]
+			blackoutOverlay.BackgroundTransparency = step[1]
+			if mainSweepStroke then
+				mainSweepStroke.Color = (step[2] == Color3.fromRGB(0, 0, 0)) and MAGENTA or step[2]
+			end
+			task.wait(step[3])
+		end
+
+		if not isDestroyed then
+			pcall(function()
+				TweenService:Create(
+					blackoutOverlay,
+					TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingOut),
+					{BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 0.05}
+				):Play()
+			end)
+			task.wait(0.2)
+		end
+
+		if afterDone then
+			afterDone()
+		else
+			cleanup()
+		end
+	end)
+end
+
+closeButton.MouseButton1Click:Connect(function()
+	playShortCircuitExit(nil)
+end)
+
+local function getFreshRoot(plr)
+	if not plr or not plr.Parent then return nil end
+	local char = plr.Character
+	if not char then return nil end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if hum and hrp and hum.Health > 0 then
+		return hrp
+	end
+	return nil
+end
+
+local function teleportToPlayer(plr)
+	local targetRoot = getFreshRoot(plr)
+	local myRoot = getFreshRoot(player)
+	if targetRoot and myRoot then
+		pcall(function()
+			myRoot.CFrame = targetRoot.CFrame * CFrame.new(0, 0, -4)
+		end)
+	end
+end
+
+local function formatPlayerLabel(plr, dist)
+	local namePart = (plr.DisplayName and plr.DisplayName ~= "" and plr.DisplayName ~= plr.Name)
+		and string.format("%s (@%s)", plr.DisplayName, plr.Name)
+		or plr.Name
+	return string.format("%s | %dm", namePart, math.round(dist))
+end
+
+local function getThumbnailAsync(targetPlayer, headImg, rowIndex)
+	if not targetPlayer or not headImg then return end
+	local uid = targetPlayer.UserId
+	if thumbnailCache[uid] then
+		headImg.Image = thumbnailCache[uid]
+		return
+	end
+	headImg.Image = "rbxassetid://0"
+	task.spawn(function()
+		local ok, content, isReady = pcall(function()
+			return Players:GetUserThumbnailAsync(uid, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
+		end)
+		if isDestroyed or not ok or not isReady or not content or content == "" then return end
+		thumbnailCache[uid] = content
+		pcall(function()
+			local rowData = rows[rowIndex]
+			if headImg.Parent and rowData and rowData.player == targetPlayer and rowData.userId == uid then
+				headImg.Image = content
+			end
+		end)
+	end)
+end
+
+local function getOrCreateRow(index)
+	local data = rows[index]
+	if data then
+		data.row.LayoutOrder = index
+		data.row.Visible = true
+		return data
+	end
+
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 34)
+	row.BackgroundColor3 = BG_PANEL
+	row.BackgroundTransparency = 0.35
+	row.BorderSizePixel = 0
+	row.LayoutOrder = index
+	row.ZIndex = 11
+	row.Parent = scrollFrame
+	addCorner(row, 8)
+	addStroke(row, CYAN, 0.8, 0.65)
+
+	local headImg = Instance.new("ImageLabel")
+	headImg.Name = "Head"
+	headImg.Size = UDim2.new(0, 26, 0, 26)
+	headImg.Position = UDim2.new(0, 4, 0.5, -13)
+	headImg.BackgroundColor3 = Color3.fromRGB(28, 34, 54)
+	headImg.BackgroundTransparency = 0.2
+	headImg.BorderSizePixel = 0
+	headImg.Image = "rbxassetid://0"
+	headImg.ZIndex = 12
+	headImg.Parent = row
+	addCorner(headImg, 13)
+	addStroke(headImg, MAGENTA, 1, 0.4)
+
+	local btn = Instance.new("TextButton")
+	btn.Name = "PlayerBtn"
+	btn.Size = UDim2.new(1, -38, 1, -4)
+	btn.Position = UDim2.new(0, 35, 0, 2)
+	btn.BackgroundColor3 = Color3.fromRGB(16, 24, 42)
+	btn.BackgroundTransparency = 0.45
+	btn.BorderSizePixel = 0
+	btn.TextColor3 = TEXT_LIGHT
+	btn.TextSize = 10
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+	btn.ZIndex = 12
+	btn.Parent = row
+	addCorner(btn, 6)
+
+	local btnPad = Instance.new("UIPadding")
+	btnPad.PaddingLeft = UDim.new(0, 8)
+	btnPad.Parent = btn
+
+	data = {
+		row = row,
+		headImg = headImg,
+		button = btn,
+		player = nil,
+		userId = nil,
+		displayDist = 0,
+		targetDist = 0,
+		hasDist = false,
+	}
+
+	btn.MouseButton1Click:Connect(function()
+		if data.player then
+			teleportToPlayer(data.player)
+		end
+	end)
+
+	rows[index] = data
+	return data
 end
 
 local function updatePlayers()
-    players = {}
-    if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then return end
+	players = {}
+	local myRoot = getFreshRoot(player)
+	if not myRoot then return end
+	local charPos = myRoot.Position
+	local maxDist = getActiveMaxDistance()
 
-    local charRoot = player.Character.HumanoidRootPart.Position
+	for _, plr in ipairs(playerList) do
+		if plr ~= player then
+			local targetRoot = getFreshRoot(plr)
+			if targetRoot then
+				local dist = (targetRoot.Position - charPos).Magnitude
+				if dist <= maxDist then
+					table.insert(players, {
+						player = plr,
+						distance = dist,
+					})
+				end
+			end
+		end
+	end
 
-    for _, plr in ipairs(playerList) do
-        if isTargetPlayer(plr) then
-            local rootPart = plr.Character.HumanoidRootPart
-            local dist = (rootPart.Position - charRoot).Magnitude
-            if dist <= MAX_DISTANCE then
-                table.insert(players, {
-                    player = plr,
-                    name = plr.Name,
-                    distance = dist,
-                    rootPart = rootPart
-                })
-            end
-        end
-    end
-
-    table.sort(players, function(a, b)
-        return a.distance < b.distance
-    end)
-end
-
-local function clearList()
-    for _, data in pairs(playerButtons) do
-        data.row.Visible = false
-    end
-end
-
--- FIXED: getOrCreateRow dengan parameter targetPlayer
-local function getOrCreateRow(index, targetPlayer)
-    local data = playerButtons[index]
-    if not data then
-        local row = playerButtonsPool[index]
-        if not row then
-            row = Instance.new("Frame")
-            row.Size = UDim2.new(1, 0, 0, 30)
-            row.BackgroundTransparency = 1
-            row.Parent = scrollFrame
-            playerButtonsPool[index] = row
-        end
-        row.Visible = true
-
-        -- HEADSHOT IMAGE ✅ FIXED
-        local headImg = row:FindFirstChild("Head") or Instance.new("ImageLabel")
-        headImg.Name = "Head"
-        headImg.Size = UDim2.new(0, 26, 0, 26)
-        headImg.Position = UDim2.new(0, 2, 0.5, -13)
-        headImg.BackgroundTransparency = 1
-        headImg.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-        headImg.Image = "rbxassetid://0"  -- Default empty
-        headImg.Parent = row
-
-        -- LOAD THUMBNAIL SAAT PLAYER UDAH ADA ✅
-        if targetPlayer then
-            pcall(function()
-                local content, isReady = Players:GetUserThumbnailAsync(targetPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
-                if isReady and content ~= "" then
-                    headImg.Image = content
-                end
-            end)
-        end
-
-        local headCorner = headImg:FindFirstChild("UICorner") or Instance.new("UICorner")
-        headCorner.CornerRadius = UDim.new(1, 13)
-        headCorner.Parent = headImg
-
-        local btn = row:FindFirstChild("PlayerBtn") or Instance.new("TextButton")
-        btn.Name = "PlayerBtn"
-        btn.Size = UDim2.new(1, -35, 1, 0)
-        btn.Position = UDim2.new(0, 42, 0, 0)
-        btn.BackgroundColor3 = Color3.fromRGB(60, 25, 25)
-        btn.BackgroundTransparency = 0.3
-        btn.BorderSizePixel = 0
-        btn.TextColor3 = Color3.fromRGB(255, 220, 100)
-        btn.TextSize = 11
-        btn.Font = Enum.Font.GothamSemibold
-        btn.TextXAlignment = Enum.TextXAlignment.Left
-        btn.Parent = row
-
-        local btnCorner = btn:FindFirstChild("UICorner") or Instance.new("UICorner")
-        btnCorner.CornerRadius = UDim.new(0, 6)
-        btnCorner.Parent = btn
-
-        if not btn:GetAttribute("Connected") then
-            btn.MouseButton1Click:Connect(function()
-                local target = data and data.rootPart
-                if target and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-                    player.Character.HumanoidRootPart.CFrame = target.CFrame * CFrame.new(0, 0, -4)
-                end
-            end)
-            btn:SetAttribute("Connected", true)
-        end
-
-        data = {
-            row = row,
-            button = btn,
-            player = targetPlayer,
-            rootPart = targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
-        }
-        playerButtons[index] = data
-    else
-        data.row.Visible = true
-    end
-    return data
+	table.sort(players, function(a, b)
+		return a.distance < b.distance
+	end)
 end
 
 local function populateList()
-    clearList()
+	local noPlayer = scrollFrame:FindFirstChild("NoPlayer")
+	if #players == 0 then
+		for _, data in ipairs(rows) do
+			data.row.Visible = false
+			data.player = nil
+			data.userId = nil
+			data.hasDist = false
+			data.headImg.Image = "rbxassetid://0"
+		end
+		if not noPlayer then
+			noPlayer = Instance.new("TextLabel")
+			noPlayer.Name = "NoPlayer"
+			noPlayer.Size = UDim2.new(1, 0, 0, 44)
+			noPlayer.BackgroundTransparency = 1
+			noPlayer.Text = "// NO TARGETS IN RANGE"
+			noPlayer.TextColor3 = CYAN
+			noPlayer.TextSize = 11
+			noPlayer.Font = Enum.Font.Code
+			noPlayer.TextWrapped = true
+			noPlayer.LayoutOrder = 9999
+			noPlayer.ZIndex = 11
+			noPlayer.Parent = scrollFrame
+		end
+		noPlayer.Visible = true
+	else
+		if noPlayer then noPlayer.Visible = false end
 
-    if #players == 0 then
-        local noPlayer = scrollFrame:FindFirstChild("NoPlayer")
-        if not noPlayer then
-            noPlayer = Instance.new("TextLabel")
-            noPlayer.Name = "NoPlayer"
-            noPlayer.Size = UDim2.new(1, 0, 0, 40)
-            noPlayer.BackgroundTransparency = 1
-            noPlayer.Text = "No players nearby"
-            noPlayer.TextColor3 = Color3.fromRGB(100, 255, 100)
-            noPlayer.TextSize = 12
-            noPlayer.Font = Enum.Font.Gotham
-            noPlayer.TextWrapped = true
-            noPlayer.Parent = scrollFrame
-        end
-        noPlayer.Visible = true
-    else
-        local noPlayer = scrollFrame:FindFirstChild("NoPlayer")
-        if noPlayer then
-            noPlayer.Visible = false
-        end
+		for i, target in ipairs(players) do
+			local data = getOrCreateRow(i)
+			local plr = target.player
+			local uidChanged = (data.userId ~= plr.UserId) or (data.player ~= plr)
+			data.player = plr
+			data.userId = plr.UserId
+			data.targetDist = target.distance
+			if not data.hasDist or uidChanged then
+				data.displayDist = target.distance
+				data.hasDist = true
+			end
+			data.button.Text = formatPlayerLabel(plr, data.displayDist)
+			if uidChanged then
+				getThumbnailAsync(plr, data.headImg, i)
+			end
+		end
 
-        for i, target in ipairs(players) do
-            local data = getOrCreateRow(i, target.player)  -- ✅ PASS target.player
-            data.player = target.player
-            data.rootPart = target.rootPart
-            data.button.Text = target.name .. "  |  " .. math.floor(target.distance) .. "m"
-        end
+		for i = #players + 1, #rows do
+			rows[i].row.Visible = false
+			rows[i].player = nil
+			rows[i].userId = nil
+			rows[i].hasDist = false
+			rows[i].headImg.Image = "rbxassetid://0"
+		end
+	end
 
-        for i = #players + 1, #playerButtons do
-            local extra = playerButtons[i]
-            if extra then
-                extra.row.Visible = false
-            end
-        end
-    end
-
-    scrollFrame.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 10)
+	scrollFrame.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 14)
 end
 
-local function updateDistancesOnly()
-    if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then return end
-    local charRoot = player.Character.HumanoidRootPart.Position
+local function updateSmoothDistances(dt)
+	if isMinimized or not enemyFrame.Visible or isClosing then return end
+	local myRoot = getFreshRoot(player)
+	if not myRoot then return end
+	local charPos = myRoot.Position
+	local maxDist = getActiveMaxDistance()
+	local alpha = math.clamp(dt * 14, 0, 1)
 
-    for i, data in pairs(playerButtons) do
-        if data.player and data.player.Character and data.player.Character:FindFirstChild("HumanoidRootPart") then
-            local rootPart = data.player.Character.HumanoidRootPart
-            local dist = (rootPart.Position - charRoot).Magnitude
-            if dist <= MAX_DISTANCE then
-                data.button.Text = data.player.Name .. "  |  " .. math.floor(dist) .. "m"
-                data.row.Visible = true
-            else
-                data.row.Visible = false
-            end
-        end
-    end
+	for _, data in ipairs(rows) do
+		if data.row.Visible and data.player then
+			local targetRoot = getFreshRoot(data.player)
+			if targetRoot then
+				local realDist = (targetRoot.Position - charPos).Magnitude
+				if realDist <= maxDist then
+					data.targetDist = realDist
+					if not data.hasDist then
+						data.displayDist = realDist
+						data.hasDist = true
+					else
+						data.displayDist = data.displayDist + (data.targetDist - data.displayDist) * alpha
+					end
+					data.button.Text = formatPlayerLabel(data.player, data.displayDist)
+				else
+					data.row.Visible = false
+					data.hasDist = false
+				end
+			else
+				data.row.Visible = false
+				data.hasDist = false
+			end
+		end
+	end
 end
+
+local function layoutScrollFrame()
+	if isCustomOpen then
+		scrollFrame.Position = UDim2.new(0, 8, 0, 98)
+		scrollFrame.Size = UDim2.new(1, -16, 1, -106)
+	else
+		scrollFrame.Position = UDim2.new(0, 8, 0, 52)
+		scrollFrame.Size = UDim2.new(1, -16, 1, -60)
+	end
+end
+
+local function refreshModeVisuals()
+	if customMode then
+		rangeButton.TextColor3 = Color3.fromRGB(120, 150, 170)
+		customButton.TextColor3 = CYAN
+		customButton.Text = customRange .. "m"
+	else
+		rangeButton.TextColor3 = CYAN
+		rangeButton.Text = presetRange .. "m"
+		customButton.TextColor3 = Color3.fromRGB(140, 255, 220)
+		customButton.Text = "Custom"
+	end
+end
+
+rangeButton.MouseButton1Click:Connect(function()
+	currentRangeIndex += 1
+	if currentRangeIndex > #rangeOptions then
+		currentRangeIndex = 1
+	end
+	presetRange = rangeOptions[currentRangeIndex]
+	customMode = false
+	refreshModeVisuals()
+	updatePlayers()
+	populateList()
+end)
+
+customButton.MouseButton1Click:Connect(function()
+	isCustomOpen = not isCustomOpen
+	customPanel.Visible = isCustomOpen
+	if isCustomOpen then
+		customMode = true
+		rangeBox.Text = tostring(customRange)
+		refreshModeVisuals()
+		updatePlayers()
+		populateList()
+	end
+	layoutScrollFrame()
+end)
+
+local function setCustomRange(val)
+	local num = tonumber(val)
+	if not num then
+		rangeBox.Text = tostring(customRange)
+		return
+	end
+	customRange = math.clamp(math.floor(num + 0.5), 10, 10000)
+	customMode = true
+	rangeBox.Text = tostring(customRange)
+	refreshModeVisuals()
+	updatePlayers()
+	populateList()
+end
+
+minusRangeBtn.MouseButton1Click:Connect(function()
+	setCustomRange(customRange - 10)
+end)
+
+plusRangeBtn.MouseButton1Click:Connect(function()
+	setCustomRange(customRange + 10)
+end)
+
+rangeBox.FocusLost:Connect(function()
+	setCustomRange(rangeBox.Text)
+end)
+
+-- MINIMIZE: SNAP KE ATAS NEXT >> (TETAP DRAGGABLE)
+local function setMinimized(state)
+	if isClosing or isDestroyed then return end
+	isMinimized = state
+	if isMinimized then
+		restoreBtn.Position = UDim2.new(
+			nextBtn.Position.X.Scale,
+			nextBtn.Position.X.Offset - 11,
+			nextBtn.Position.Y.Scale,
+			nextBtn.Position.Y.Offset - 36
+		)
+		enemyFrame.Visible = false
+		restoreBtn.Visible = true
+	else
+		restoreBtn.Visible = false
+		enemyFrame.Size = MAIN_SIZE
+		enemyFrame.Visible = true
+		updatePlayers()
+		populateList()
+	end
+end
+
+brandBtn.MouseButton1Click:Connect(function()
+	setMinimized(true)
+end)
+
+restoreBtn.MouseButton1Click:Connect(function()
+	setMinimized(false)
+end)
+
+npcButton.MouseButton1Click:Connect(function()
+	playShortCircuitExit(function()
+		cleanup()
+		pcall(function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/freedom-gun/Radar/main/script.lua"))()
+		end)
+	end)
+end)
 
 -- MAIN LOOP
-RunService.Heartbeat:Connect(function()
-    local now = tick()
+connHeartbeat = RunService.Heartbeat:Connect(function(dt)
+	if isDestroyed or isClosing or not screenGui.Parent then return end
+	local now = os.clock()
 
-    if now - lastUpdate > 0.3 then
-        lastUpdate = now
-        updateDistancesOnly()
-    end
+	updateSmoothDistances(dt)
 
-    if now - lastPlayerUpdate > 3 and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-        lastPlayerUpdate = now
-        updatePlayers()
-        populateList()
-    end
+	if now - lastPlayerUpdate > 2.5 and getFreshRoot(player) then
+		lastPlayerUpdate = now
+		updatePlayers()
+		populateList()
+	end
 end)
-
--- TOGGLE BUTTON
-local toggleBtn = Instance.new("TextButton")
-toggleBtn.Size = UDim2.new(0, 70, 0, 25)
-toggleBtn.Position = UDim2.new(1, -90, 0, 25)
-toggleBtn.Text = "Hamimsfy"
-toggleBtn.TextSize = 11
-toggleBtn.BackgroundColor3 = Color3.fromRGB(100, 200, 255)
-toggleBtn.BackgroundTransparency = 0.4
-toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-toggleBtn.Font = Enum.Font.GothamBold
-toggleBtn.Parent = screenGui
-
-local toggleCorner = Instance.new("UICorner")
-toggleCorner.CornerRadius = UDim.new(0, 8)
-toggleCorner.Parent = toggleBtn
-
-local isVisible = true
-toggleBtn.MouseButton1Click:Connect(function()
-    isVisible = not isVisible
-    enemyFrame.Visible = isVisible
-    toggleBtn.Text = isVisible and "Hamimsfy" or "Mini"
-end)
-
--- NEXT BUTTON
-local nextBtn = Instance.new("TextButton")
-nextBtn.Size = UDim2.new(0, 80, 0, 30)
-nextBtn.Position = UDim2.new(1, -180, 0, 20)
-nextBtn.Text = "NEXT"
-nextBtn.TextSize = 12
-nextBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
-nextBtn.BackgroundTransparency = 0.3
-nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-nextBtn.Font = Enum.Font.GothamBold
-nextBtn.Active = true
-nextBtn.Draggable = true
-nextBtn.Parent = screenGui
-
-local nextCorner = Instance.new("UICorner")
-nextCorner.CornerRadius = UDim.new(0, 8)
-nextCorner.Parent = nextBtn
 
 nextBtn.MouseButton1Click:Connect(function()
-    local validPlayers = {}
-    for _, data in pairs(playerButtons) do
-        if data.row.Visible and data.player and data.player.Character then
-            table.insert(validPlayers, data)
-        end
-    end
+	local myRoot = getFreshRoot(player)
+	if not myRoot then return end
+	local maxDist = getActiveMaxDistance()
 
-    if #validPlayers == 0 then return end
-    currentIndex = currentIndex + 1
-    if currentIndex > #validPlayers then
-        currentIndex = 1
-    end
-    local targetData = validPlayers[currentIndex]
-    if targetData and targetData.rootPart and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-        player.Character.HumanoidRootPart.CFrame = targetData.rootPart.CFrame * CFrame.new(0, 0, -4)
-    end
+	local validPlayers = {}
+	for _, item in ipairs(players) do
+		local targetRoot = getFreshRoot(item.player)
+		if targetRoot and (targetRoot.Position - myRoot.Position).Magnitude <= maxDist then
+			table.insert(validPlayers, item.player)
+		end
+	end
+	if #validPlayers == 0 then return end
+
+	currentIndex += 1
+	if currentIndex > #validPlayers then
+		currentIndex = 1
+	end
+	teleportToPlayer(validPlayers[currentIndex])
 end)
 
--- INITIAL UPDATE
-updatePlayers()
-populateList()
+-- LIGHTWEIGHT CYBERPUNK INTRO
+local introFrame = Instance.new("Frame")
+introFrame.Size = UDim2.new(0, 260, 0, 92)
+introFrame.Position = UDim2.new(0.5, -130, 0.5, -46)
+introFrame.BackgroundColor3 = BG_DARK
+introFrame.BackgroundTransparency = 0.08
+introFrame.BorderSizePixel = 0
+introFrame.Parent = screenGui
+addCorner(introFrame, 12)
+attachNeonSweep(introFrame, 12, 2)
+
+local introBar = Instance.new("Frame")
+introBar.Size = UDim2.new(0, 0, 0, 3)
+introBar.Position = UDim2.new(0, 12, 1, -14)
+introBar.BackgroundColor3 = MAGENTA
+introBar.BorderSizePixel = 0
+introBar.Parent = introFrame
+addCorner(introBar, 2)
+
+local introTitle = Instance.new("TextLabel")
+introTitle.Size = UDim2.new(1, -24, 0, 32)
+introTitle.Position = UDim2.new(0, 12, 0, 14)
+introTitle.BackgroundTransparency = 1
+introTitle.Text = "HAMIMSFY // CYBER"
+introTitle.TextColor3 = TEXT_LIGHT
+introTitle.TextSize = 16
+introTitle.Font = Enum.Font.GothamBlack
+introTitle.TextTransparency = 1
+introTitle.Parent = introFrame
+
+local introSub = Instance.new("TextLabel")
+introSub.Size = UDim2.new(1, -24, 0, 18)
+introSub.Position = UDim2.new(0, 12, 0, 46)
+introSub.BackgroundTransparency = 1
+introSub.Text = "INITIALIZING RADAR..."
+introSub.TextColor3 = CYAN
+introSub.TextSize = 10
+introSub.Font = Enum.Font.Code
+introSub.TextTransparency = 1
+introSub.Parent = introFrame
+
+task.spawn(function()
+	pcall(function()
+		local tInTitle = TweenService:Create(introTitle, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingOut), {TextTransparency = 0})
+		local tInSub = TweenService:Create(introSub, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingOut), {TextTransparency = 0})
+		local tBar = TweenService:Create(introBar, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingOut), {Size = UDim2.new(1, -24, 0, 3)})
+
+		tInTitle:Play()
+		tInSub:Play()
+		tBar:Play()
+		tBar.Completed:Wait()
+		task.wait(0.18)
+
+		if isDestroyed or isClosing or not screenGui.Parent then return end
+		local tOutFrame = TweenService:Create(introFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingIn), {BackgroundTransparency = 1})
+		local tOutTitle = TweenService:Create(introTitle, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {TextTransparency = 1})
+		local tOutSub = TweenService:Create(introSub, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {TextTransparency = 1})
+		local tOutBar = TweenService:Create(introBar, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {BackgroundTransparency = 1})
+
+		tOutFrame:Play()
+		tOutTitle:Play()
+		tOutSub:Play()
+		tOutBar:Play()
+		tOutFrame.Completed:Wait()
+	end)
+
+	pcall(function() introFrame:Destroy() end)
+	if not isDestroyed and not isClosing and screenGui.Parent then
+		enemyFrame.Visible = true
+		nextBtn.Visible = true
+		refreshModeVisuals()
+		updatePlayers()
+		populateList()
+	end
+end)
